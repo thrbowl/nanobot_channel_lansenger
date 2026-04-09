@@ -82,3 +82,90 @@ class _TokenManager:
         expires_in = int(data["data"].get("expiresIn", 7200))
         logger.debug("Lansenger token refreshed, expires_in={}", expires_in)
         return token, expires_in
+
+
+def _decrypt_payload(encrypted_b64: str, encrypt_key: str) -> str:
+    """AES-256-CBC decrypt using Lansenger's key derivation."""
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    data = base64.b64decode(encrypted_b64)
+    key = base64.b64decode(encrypt_key + "=" * (-len(encrypt_key) % 4))
+    iv = key[:16]
+    cipher = Cipher(algorithms.AES(key), modes.CBC(iv))
+    dec = cipher.decryptor()
+    decrypted = dec.update(data) + dec.finalize()
+    # Remove PKCS7 padding
+    pad_len = decrypted[-1]
+    return decrypted[:-pad_len].decode("utf-8")
+
+
+def _parse_events(frame: dict, encrypt_key: str) -> list[dict]:
+    """Return the events list from a raw WebSocket frame dict."""
+    if "dataEncrypt" in frame and encrypt_key:
+        try:
+            plain = _decrypt_payload(frame["dataEncrypt"], encrypt_key)
+            frame = json.loads(plain)
+        except Exception as e:
+            logger.warning("Lansenger: failed to decrypt frame: {}", e)
+            return []
+    return frame.get("events") or []
+
+
+_MSG_TYPE_LABELS = {
+    "image": "[图片]",
+    "video": "[视频]",
+    "file": "[文件]",
+    "voice": "[语音]",
+    "sticker": "[表情]",
+    "card": "[名片]",
+}
+
+
+def _extract_event_fields(event: dict) -> dict | None:
+    """
+    Extract normalised fields from a single Lansenger event dict.
+
+    Returns a dict with keys: sender_id, chat_id, chat_type, msg_id, text, msg_type
+    or None if the event type is not a message we handle.
+    """
+    event_type = event.get("eventType") or event.get("type") or ""
+    if event_type not in ("bot_private_message", "account_message", "bot_group_message"):
+        return None
+
+    # Data is nested as event["data"]["data"] in practice
+    inner = event.get("data") or {}
+    data = inner.get("data") or inner
+
+    sender_id = data.get("from") or data.get("senderId") or "unknown"
+    msg_id = (
+        event.get("id")
+        or data.get("messageId")
+        or data.get("msgId")
+        or f"msg_{int(time.time() * 1000)}"
+    )
+    msg_type = data.get("msgType") or "text"
+
+    if event_type == "bot_group_message":
+        chat_type = "group"
+        chat_id = data.get("groupId") or data.get("chatId") or sender_id
+    else:
+        chat_type = "p2p"
+        chat_id = sender_id
+
+    # Extract text content
+    msg_data = data.get("msgData") or {}
+    if msg_type == "text":
+        text = (msg_data.get("text") or {}).get("content", "") or data.get("content", "")
+    elif msg_type == "position":
+        pos = msg_data.get("position") or {}
+        text = f"[位置] {pos.get('name', '未知位置')}"
+    else:
+        text = _MSG_TYPE_LABELS.get(msg_type, f"[{msg_type}]")
+
+    return {
+        "sender_id": sender_id,
+        "chat_id": chat_id,
+        "chat_type": chat_type,
+        "msg_id": msg_id,
+        "msg_type": msg_type,
+        "text": text,
+    }
