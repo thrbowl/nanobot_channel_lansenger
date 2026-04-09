@@ -1,1 +1,3 @@
-# Lansenger channel plugin for nanobot
+from nanobot_channel_lansenger.channel import LansengerChannel
+
+__all__ = ["LansengerChannel"]

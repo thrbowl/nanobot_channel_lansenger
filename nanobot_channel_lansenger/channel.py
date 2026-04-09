@@ -85,7 +85,7 @@ class _TokenManager:
 
 
 def _decrypt_payload(encrypted_b64: str, encrypt_key: str) -> str:
-    """AES-256-CBC decrypt using Lansenger's key derivation."""
+    """AES-CBC decrypt using Lansenger's key derivation (key length determines AES-128/192/256)."""
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
     data = base64.b64decode(encrypted_b64)
     key = base64.b64decode(encrypt_key + "=" * (-len(encrypt_key) % 4))
