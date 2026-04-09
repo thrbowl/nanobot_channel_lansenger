@@ -169,3 +169,49 @@ def _extract_event_fields(event: dict) -> dict | None:
         "msg_type": msg_type,
         "text": text,
     }
+
+
+async def _send_private(config: LansengerConfig, token: str, user_id: str, text: str) -> bool:
+    """Send a text message to a Lansenger user (private/p2p)."""
+    url = f"{config.api_gateway_url}/v1/bot/messages/create?app_token={token}"
+    body = {
+        "userIdList": [user_id],
+        "msgType": "formatText",
+        "msgData": {"formatText": {"formatType": 1, "text": text}},
+    }
+    try:
+        async with httpx.AsyncClient(verify=False) as client:
+            resp = await client.post(url, json=body, timeout=30)
+            resp.raise_for_status()
+            data = resp.json()
+        if data.get("errCode") != 0:
+            logger.error("Lansenger send_private error: {}", data.get("errMsg"))
+            return False
+        logger.debug("Lansenger send_private ok, msgId={}", data.get("data", {}).get("msgId"))
+        return True
+    except Exception as e:
+        logger.error("Lansenger send_private exception: {}", e)
+        return False
+
+
+async def _send_group(config: LansengerConfig, token: str, group_id: str, text: str) -> bool:
+    """Send a text message to a Lansenger group."""
+    url = f"{config.api_gateway_url}/v1/messages/group/create?app_token={token}"
+    body = {
+        "groupId": group_id,
+        "msgType": "formatText",
+        "msgData": {"formatText": {"formatType": 1, "text": text}},
+    }
+    try:
+        async with httpx.AsyncClient(verify=False) as client:
+            resp = await client.post(url, json=body, timeout=30)
+            resp.raise_for_status()
+            data = resp.json()
+        if data.get("errCode") != 0:
+            logger.error("Lansenger send_group error: {}", data.get("errMsg"))
+            return False
+        logger.debug("Lansenger send_group ok, msgId={}", data.get("data", {}).get("msgId"))
+        return True
+    except Exception as e:
+        logger.error("Lansenger send_group exception: {}", e)
+        return False
