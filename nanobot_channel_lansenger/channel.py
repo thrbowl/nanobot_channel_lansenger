@@ -215,3 +215,195 @@ async def _send_group(config: LansengerConfig, token: str, group_id: str, text: 
     except Exception as e:
         logger.error("Lansenger send_group exception: {}", e)
         return False
+
+
+class LansengerChannel(BaseChannel):
+    """
+    Lansenger (蓝信) channel for nanobot using WebSocket long connection.
+
+    Requires:
+    - app_id and app_secret from Lansenger Open Platform
+    - Bot capability enabled on the app
+
+    Configuration (nanobot config.json):
+        channels:
+          lansenger:
+            enabled: true
+            appId: "your_app_id"
+            appSecret: "your_app_secret"
+            encryptKey: ""          # optional AES encryption key
+            apiGatewayUrl: "https://open.e.lanxin.cn/open/apigw"
+            allowFrom: ["*"]        # user ids allowed, or ["*"] for all
+            groupPolicy: "mention"  # "open" or "mention"
+    """
+
+    name = "lansenger"
+    display_name = "Lansenger"
+
+    _HEARTBEAT_INTERVAL = 55  # seconds
+    _WS_URL_TTL = 7200        # seconds (2 hours)
+
+    @classmethod
+    def default_config(cls) -> dict[str, Any]:
+        return LansengerConfig().model_dump(by_alias=True)
+
+    def __init__(self, config: Any, bus: MessageBus) -> None:
+        if isinstance(config, dict):
+            config = LansengerConfig.model_validate(config)
+        super().__init__(config, bus)
+        self.config: LansengerConfig = config
+        self._token_mgr = _TokenManager()
+        self._ws_thread: threading.Thread | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._processed_ids: OrderedDict[str, None] = OrderedDict()
+        self._ws_url_cache: str | None = None
+        self._ws_url_expiry: float = 0.0
+
+    async def _get_token(self) -> str:
+        return await self._token_mgr.get_token(self.config)
+
+    async def _get_ws_url(self) -> str:
+        """Fetch and cache the Lansenger WebSocket endpoint URL."""
+        if self._ws_url_cache and time.monotonic() < self._ws_url_expiry:
+            return self._ws_url_cache
+
+        url = f"{self.config.api_gateway_url}/v1/ws/endpoint/create"
+        body = {"appId": self.config.app_id, "secret": self.config.app_secret}
+        try:
+            async with httpx.AsyncClient(verify=False) as client:
+                resp = await client.post(url, json=body, timeout=30)
+                resp.raise_for_status()
+                data = resp.json()
+            if data.get("errCode") == 0:
+                ws_url = data["data"]["wsEndpoint"]
+                self._ws_url_cache = ws_url
+                self._ws_url_expiry = time.monotonic() + self._WS_URL_TTL
+                logger.info("Lansenger WebSocket URL: {}", ws_url)
+                return ws_url
+            logger.warning("Lansenger WS endpoint error: {}, falling back", data.get("errMsg"))
+        except Exception as e:
+            logger.warning("Lansenger WS endpoint fetch failed: {}, falling back", e)
+
+        # Fallback: derive WSS URL from API gateway
+        wss_base = self.config.api_gateway_url.replace("http", "ws", 1).rstrip("/")
+        fallback = f"{wss_base}/open-apis/im/v1/ws/{self.config.app_id}"
+        self._ws_url_cache = fallback
+        self._ws_url_expiry = time.monotonic() + 300
+        logger.info("Lansenger WebSocket fallback URL: {}", fallback)
+        return fallback
+
+    def _is_duplicate(self, msg_id: str) -> bool:
+        if msg_id in self._processed_ids:
+            return True
+        self._processed_ids[msg_id] = None
+        while len(self._processed_ids) > 1000:
+            self._processed_ids.popitem(last=False)
+        return False
+
+    def _should_handle_group(self, text: str) -> bool:
+        if self.config.group_policy == "open":
+            return True
+        return True  # mention detection not available from WebSocket events alone
+
+    def _on_event_sync(self, event: dict) -> None:
+        """Bridge from WebSocket thread to async loop."""
+        if self._loop and self._loop.is_running():
+            asyncio.run_coroutine_threadsafe(self._on_event(event), self._loop)
+
+    async def _on_event(self, event: dict) -> None:
+        """Handle a single parsed Lansenger event."""
+        fields = _extract_event_fields(event)
+        if fields is None:
+            return
+
+        msg_id = fields["msg_id"]
+        if self._is_duplicate(msg_id):
+            logger.debug("Lansenger: duplicate message {}, skipping", msg_id)
+            return
+
+        if fields["chat_type"] == "group" and not self._should_handle_group(fields["text"]):
+            return
+
+        await self._handle_message(
+            sender_id=fields["sender_id"],
+            chat_id=fields["chat_id"],
+            content=fields["text"],
+            metadata={
+                "msg_id": msg_id,
+                "msg_type": fields["msg_type"],
+                "chat_type": fields["chat_type"],
+            },
+        )
+
+    def _run_ws_loop(self, ws_url: str) -> None:
+        """Blocking WebSocket receive loop (runs in a daemon thread)."""
+        import websockets.sync.client as ws_sync
+
+        reconnect_delay = 5
+        while self._running:
+            try:
+                logger.info("Lansenger: connecting to {}", ws_url)
+                with ws_sync.connect(
+                    ws_url,
+                    open_timeout=10,
+                    ping_interval=self._HEARTBEAT_INTERVAL,
+                    ping_timeout=10,
+                ) as ws:
+                    logger.info("Lansenger: WebSocket connected")
+                    reconnect_delay = 5
+                    while self._running:
+                        try:
+                            raw = ws.recv(timeout=self._HEARTBEAT_INTERVAL + 5)
+                        except TimeoutError:
+                            continue
+                        try:
+                            frame = json.loads(raw)
+                        except json.JSONDecodeError:
+                            logger.warning("Lansenger: invalid JSON frame")
+                            continue
+                        for ev in _parse_events(frame, self.config.encrypt_key):
+                            self._on_event_sync(ev)
+            except Exception as e:
+                if not self._running:
+                    break
+                logger.warning("Lansenger: WebSocket error: {}. Reconnecting in {}s", e, reconnect_delay)
+                time.sleep(reconnect_delay)
+                reconnect_delay = min(reconnect_delay * 2, 60)
+
+    async def start(self) -> None:
+        """Start the Lansenger channel with WebSocket long connection."""
+        if not self.config.app_id or not self.config.app_secret:
+            logger.error("Lansenger: app_id and app_secret must be configured")
+            return
+
+        self._running = True
+        self._loop = asyncio.get_running_loop()
+
+        ws_url = await self._get_ws_url()
+
+        self._ws_thread = threading.Thread(target=self._run_ws_loop, args=(ws_url,), daemon=True)
+        self._ws_thread.start()
+        logger.info("Lansenger: started (WebSocket long connection)")
+
+        while self._running:
+            await asyncio.sleep(1)
+
+    async def stop(self) -> None:
+        self._running = False
+        logger.info("Lansenger: stopped")
+
+    async def send(self, msg: OutboundMessage) -> None:
+        """Send a message through Lansenger."""
+        if not msg.content or not msg.content.strip():
+            return
+        try:
+            token = await self._get_token()
+            metadata = msg.metadata or {}
+            chat_type = metadata.get("chat_type", "p2p")
+            if chat_type == "group":
+                await _send_group(self.config, token, msg.chat_id, msg.content)
+            else:
+                await _send_private(self.config, token, msg.chat_id, msg.content)
+        except Exception as e:
+            logger.error("Lansenger: send error: {}", e)
+            raise
