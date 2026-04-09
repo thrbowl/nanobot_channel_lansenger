@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nanobot-channel-lansenger"
+version = "0.1.0"
+description = "Lansenger (蓝信) channel plugin for nanobot"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27",
+    "websockets>=12.0",
+    "pydantic>=2.0",
+    "cryptography>=42.0",
+    "loguru>=0.7",
+]
+
+[project.entry-points."nanobot.channels"]
+lansenger = "nanobot_channel_lansenger.channel:LansengerChannel"
