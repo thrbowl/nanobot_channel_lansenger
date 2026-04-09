@@ -1,0 +1,119 @@
+{
+  "name": "@lansenger/openclaw-channel-lansenger",
+  "version": "1.1.4",
+  "type": "module",
+  "description": "蓝信机器人插件 - 让 AI 助手接入蓝信，无需服务器 | Lanxin/Lark channel plugin for OpenClaw",
+  "author": "lxfe",
+  "license": "MIT",
+  "homepage": "https://git-biz.qianxin-inc.cn/lanxin-fe/plugins/openclaw-channel-lansenger",
+  "repository": {
+    "type": "git",
+    "url": "https://git-biz.qianxin-inc.cn/lanxin-fe/plugins/openclaw-channel-lansenger"
+  },
+  "bugs": {
+    "url": "https://git-biz.qianxin-inc.cn/lanxin-fe/plugins/openclaw-channel-lansenger/-/issues"
+  },
+  "keywords": [
+    "openclaw",
+    "lanxin",
+    "lansenger"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    },
+    "./openclaw": {
+      "import": "./dist/index.openclaw.js",
+      "types": "./dist/index.openclaw.d.ts"
+    },
+    "./clawdbot": {
+      "import": "./dist/index.clawdbot.js",
+      "types": "./dist/index.clawdbot.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "clawdbot.plugin.json",
+    "openclaw.plugin.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "openclaw": {
+    "hooks": {
+      "install": "",
+      "remove": "",
+      "update": ""
+    },
+    "extensions": [
+      "./dist/index.js"
+    ],
+    "channels": [
+      "Lansenger"
+    ],
+    "channel": {
+      "id": "Lansenger",
+      "label": "Lansenger",
+      "selectionLabel": "Lansenger (蓝信)",
+      "blurb": "蓝信机器人插件，使用 WebSocket 长连接，无需公网 IP。",
+      "order": 80,
+      "aliases": [
+        "lansenger",
+        "lx"
+      ]
+    },
+    "install": {
+      "minHostVersion": ">=2026.3.13",
+      "npmSpec": "@lansenger/openclaw-channel-lansenger",
+      "localPath": ".",
+      "defaultChoice": "npm"
+    }
+  },
+  "scripts": {
+    "buildTest": "node scripts/build.js all",
+    "build": "node scripts/build.js all && npm run dist",
+    "build:openclaw": "node scripts/build.js openclaw && npm run dist",
+    "build:new-api": "node scripts/build.js all && npm run dist",
+    "build:new-api:openclaw": "node scripts/build.js openclaw && npm run dist",
+    "clean": "rm -rf dist src/sdk.ts",
+    "prepublishOnly": "npm run clean && npm run build",
+    "version": "node scripts/sync-version.js && git add *.plugin.json",
+    "typecheck": "tsc --noEmit",
+    "test:ci": "tsx --test test/*.test.mjs",
+    "test": "npm run build && npm run test:ci",
+    "dist": "node scripts/switch-entry.js dist",
+    "src": "node scripts/switch-entry.js src",
+    "restartOpenClaw": "openclaw gateway restart",
+    "publish:qax": "node scripts/publish.js",
+    "publish:npm": "node scripts/publish-npm.js",
+    "publish:clawhub": "node scripts/publish-clawhub.js"
+  },
+  "peerDependencies": {
+    "openclaw": ">=2026.3.13"
+  },
+  "peerDependenciesMeta": {
+    "openclaw": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@rollup/plugin-commonjs": "^26.0.1",
+    "@rollup/plugin-node-resolve": "^15.2.3",
+    "@rollup/rollup-darwin-arm64": "^4.59.0",
+    "@types/node": "^22.0.0",
+    "rollup": "^4.18.0",
+    "terser": "^5.31.0",
+    "ts-node": "^10.9.2",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "mime-types": "^3.0.2",
+    "ws": "^8.20.0"
+  }
+}

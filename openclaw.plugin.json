@@ -1,0 +1,224 @@
+{
+  "id": "openclaw-channel-lansenger",
+  "name": "Lansenger",
+  "description": "Lansenger (蓝信) channel plugin — WebSocket long-connection bot",
+  "version": "1.1.4",
+  "main": "dist/index.js",
+  "kind": "channel",
+  "channels": [
+    "Lansenger"
+  ],
+  "hooks": {},
+  "permissions": [
+    "config.write"
+  ],
+  "skills": [
+    {
+      "id": "lansenger-media",
+      "path": "./skills/lansenger-media"
+    },
+    {
+      "id": "lansenger-message-format",
+      "path": "./skills/lansenger-message-format"
+    }
+  ],
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": true,
+    "properties": {
+      "enabled": {
+        "type": "boolean",
+        "default": true,
+        "ui": {
+          "label": "启用蓝信渠道",
+          "help": "总开关。关闭后该账号不接收消息也不发送回复。",
+          "order": 10
+        }
+      },
+      "credentials": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "ui": {
+              "label": "账号显示名称",
+              "help": "用于多账号场景下的识别名称（可选）。",
+              "order": 10
+            }
+          },
+          "appId": {
+            "type": "string",
+            "ui": {
+              "label": "App ID",
+              "help": "蓝信应用的 App ID。可在开发者后台查看。",
+              "placeholder": "3417088-3744000",
+              "order": 20
+            }
+          },
+          "appSecret": {
+            "type": "string",
+            "ui": {
+              "label": "App Secret",
+              "help": "蓝信应用密钥。",
+              "sensitive": true,
+              "order": 30
+            }
+          },
+          "apiGatewayUrl": {
+            "type": "string",
+            "ui": {
+              "label": "API 网关地址",
+              "help": "蓝信开放平台 API 网关地址。",
+              "advanced": true,
+              "order": 40
+            }
+          }
+        },
+        "ui": {
+          "label": "1. 接入凭据",
+          "help": "先完成机器人凭据配置，再继续配置消息行为。",
+          "order": 20
+        }
+      },
+      "conversation": {
+        "type": "object",
+        "properties": {
+          "allowFrom": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "ui": {
+              "label": "允许发送者列表",
+              "help": "仅允许列表内用户触发（留空表示允许所有用户）。",
+              "advanced": true,
+              "order": 10
+            }
+          },
+          "requireMention": {
+            "type": "boolean",
+            "default": true,
+            "ui": {
+              "label": "群聊要求 @机器人",
+              "help": "开启后，群聊里需要 @ 机器人才会响应。",
+              "advanced": true,
+              "order": 20
+            }
+          },
+          "requirePrefix": {
+            "type": "string",
+            "ui": {
+              "label": "群聊触发前缀",
+              "help": "设置后仅响应以此前缀开头的消息。",
+              "advanced": true,
+              "order": 30
+            }
+          },
+          "isolateContextPerUserInGroup": {
+            "type": "boolean",
+            "default": false,
+            "ui": {
+              "label": "群聊按用户隔离上下文",
+              "help": "开启后同一群内每个用户拥有独立会话上下文。",
+              "advanced": true,
+              "order": 40
+            }
+          }
+        },
+        "ui": {
+          "label": "2. 会话触发与权限",
+          "help": "控制哪些消息会触发机器人。",
+          "order": 30
+        }
+      },
+      "reply": {
+        "type": "object",
+        "properties": {
+          "replyMode": {
+            "type": "string",
+            "enum": [
+              "text",
+              "markdown"
+            ],
+            "default": "markdown",
+            "ui": {
+              "label": "回复模式",
+              "help": "text 纯文本 / markdown 富文本",
+              "order": 10
+            }
+          },
+          "maxChars": {
+            "type": "number",
+            "default": 4000,
+            "ui": {
+              "label": "单条消息最大长度",
+              "help": "超过自动拆分",
+              "order": 20
+            }
+          }
+        },
+        "ui": {
+          "label": "3. 回复策略",
+          "help": "设置回复格式、文本长度限制。",
+          "order": 40
+        }
+      },
+      "connection": {
+        "type": "object",
+        "properties": {
+          "apiBase": {
+            "type": "string",
+            "ui": {
+              "label": "API 基础地址",
+              "advanced": true,
+              "order": 10
+            }
+          },
+          "apiGatewayUrl": {
+            "type": "string",
+            "ui": {
+              "label": "API 网关地址",
+              "help": "蓝信开放平台 API 网关地址。",
+              "advanced": true,
+              "order": 20
+            }
+          },
+          "apiGatewayWssUrl": {
+            "type": "string",
+            "ui": {
+              "label": "API WebSocket 网关地址",
+              "help": "蓝信开放平台 WebSocket 网关地址，优先使用，未配置则使用 API 网关地址的 wss 协议。",
+              "advanced": true,
+              "order": 30
+            }
+          }
+        },
+        "ui": {
+          "label": "4. 连接与网关",
+          "help": "高级连接参数，默认即可。",
+          "order": 50
+        }
+      },
+      "testMode": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false,
+            "ui": {
+              "label": "启用测试模式",
+              "help": "开启后，接收到的消息将直接发送到 staffId 的私聊，跳过 OpenClaw 处理。",
+              "advanced": true,
+              "order": 10
+            }
+          }
+        },
+        "ui": {
+          "label": "5. 测试模式",
+          "help": "开启后，接收到的消息将直接发送到 staffId 的私聊，用于测试消息接收功能。",
+          "order": 60
+        }
+      }
+    }
+  }
+}

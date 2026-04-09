@@ -1,0 +1,1 @@
+export function getUserHomeDirectory(){try{const r=require("os").homedir();if(r)return r}catch(r){}try{const r=require("path"),e=require("url").fileURLToPath(import.meta.url);let t=r.dirname(e);for(let e=0;e<5;e++)t=r.dirname(t);return t}catch(r){}try{return require("path").resolve(".")}catch(r){return""}}
