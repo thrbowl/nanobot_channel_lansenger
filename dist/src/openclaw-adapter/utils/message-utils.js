@@ -1,1 +1,0 @@
-export function normalizeLansengerMessagingTarget(e){const n=e?.trim();if(n)return n.replace(/^(lanxin):/i,"")}export function getBotType(e){return e.config.botType??"smart"}

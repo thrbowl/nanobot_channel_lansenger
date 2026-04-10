@@ -1,1 +1,0 @@
-export class PairingMiddleware{static create(){return async(a,e)=>{await e()}}}export const pairingMiddleware=PairingMiddleware.create();

@@ -1,1 +1,0 @@
-const e=new Map;export function isDuplicate(t){const n=Date.now();for(const[t,o]of e)n-o>6e5&&e.delete(t);return!!t&&(!!e.has(t)||(e.set(t,n),!1))}export function clearDedup(){e.clear()}

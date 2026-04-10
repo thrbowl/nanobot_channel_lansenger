@@ -1,1 +1,0 @@
-export function loadConfig(n){try{const o=n.config.loadConfig();return o.channels?.lanxin||{}}catch(n){return{}}}export function updateConfig(n,o){try{const c=n.config.loadConfig(),i={...c,channels:{...c.channels,lanxin:o}};n.config.writeConfigFile(i)}catch(n){}}

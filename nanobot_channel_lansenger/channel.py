@@ -339,12 +339,18 @@ class LansengerChannel(BaseChannel):
         """Blocking WebSocket receive loop (runs in a daemon thread)."""
         import websockets.sync.client as ws_sync
 
+        import ssl
+        ssl_ctx = ssl.create_default_context()
+        ssl_ctx.check_hostname = False
+        ssl_ctx.verify_mode = ssl.CERT_NONE
+
         reconnect_delay = 5
         while self._running:
             try:
                 logger.info("Lansenger: connecting to {}", ws_url)
                 with ws_sync.connect(
                     ws_url,
+                    ssl=ssl_ctx,
                     open_timeout=10,
                     ping_interval=self._HEARTBEAT_INTERVAL,
                     ping_timeout=10,
